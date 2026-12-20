@@ -232,7 +232,22 @@ elif badge == LED_BADGE:
     codes.load(hwcfg.get("solder"))  # unlock codes + solder puzzle: lights their LEDs
     menu.lock = codes
     show_logos(oled)
-    _keep_running(menu.run, Button(0, keys=hwcfg["keys"]))
+    pcb_btn = Button(0, keys=hwcfg["keys"])
+    try:                             # hold A + B 3 s = "it's stuck": log + restart
+        freeze.watch([pcb_btn.pin] + [p for n, p in pcb_btn.keys if n == "back"])
+    except Exception as e:
+        print("stuck check:", e)
+    try:                             # just flashed with the Game Box Flasher: self test once
+        import os
+        if "selftest_once.txt" in os.listdir():
+            import selftest
+            selftest.first_start(oled, pcb_btn)
+    except Exception as e:
+        crashlog.add("CRASH", "self test", crashlog.exception_text(e))
+    finally:
+        import sys
+        sys.modules.pop("selftest", None)
+    _keep_running(menu.run, pcb_btn)
 else:
     # black/white OLED: logos + game menu
     if has_battery:
