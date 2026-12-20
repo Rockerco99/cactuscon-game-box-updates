@@ -140,6 +140,7 @@ _i2c_errors = [0]
 def _show():
     # One I2C glitch (a noisy wire, a battery dip) used to crash the game: now the
     # frame is retried once and otherwise skipped - the next frame redraws it all.
+    t0 = time.ticks_ms()
     try:
         _real_show()
     except OSError:
@@ -151,6 +152,7 @@ def _show():
             if _i2c_errors[0] in (1, 100):       # log the first, and a flood
                 import crashlog
                 crashlog.add("I2C", "screen", "%d screen updates failed" % _i2c_errors[0])
+    freeze.slow("screen", t0)                # a stuck screen bus shows up as SLOW
     freeze.feed()
 
 
@@ -194,8 +196,9 @@ def _keep_running(run, btn):
         try:
             run(oled, btn)
             return
-        except KeyboardInterrupt:                # Ctrl-C from the upload tool
-            raise
+        except KeyboardInterrupt:                # Ctrl-C from the upload tool: the badge
+            crashlog.planned()                   # sits at the prompt (screen stuck); the
+            raise                                # watchdog restarting it later isn't a freeze
         except Exception as e:
             crashlog.add("MENU", "menu", crashlog.exception_text(e))
             gc.collect()
@@ -233,6 +236,10 @@ elif badge == LED_BADGE:
     menu.lock = codes
     show_logos(oled)
     pcb_btn = Button(0, keys=hwcfg["keys"])
+    try:                             # hold A + B 3 s = "it's stuck": log + restart
+        freeze.watch([pcb_btn.pin] + [p for n, p in pcb_btn.keys if n == "back"])
+    except Exception as e:
+        print("stuck check:", e)
     try:                             # just flashed with the Game Box Flasher: self test once
         import os
         if "selftest_once.txt" in os.listdir():
